@@ -1,0 +1,611 @@
+{
+  "name": "PeiAttention CRM",
+  "nodes": [
+    {
+      "parameters": {
+        "resource": "file",
+        "fileId": "={{ $json.message.voice.file_id }}",
+        "additionalFields": {}
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        -768,
+        -128
+      ],
+      "id": "9670801f-9f8a-4dbf-bf6e-a1a3a7ef9075",
+      "name": "Get a file",
+      "webhookId": "YOUR_WEBHOOK_ID",
+      "credentials": {
+        "telegramApi": {
+          "id": "YOUR_ID",
+          "name": "PreplyCopilot"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('Telegram Trigger').first().json.message.chat.id }}",
+        "text": "={{ $json.valid === false\n  ? \"Didn't understand: \" + $json.reason + \". Start your message with add or log.\"\n  : $json.studentPageId === null\n    ? \"No student named \" + $json.studentName + \" found. Nothing was saved.\"\n    : ($('Classifier').item.json.action === 'add_student'\n        ? \"✅ Student added\\nName: \" + $('Classifier').item.json.studentName + \"\\nLevel: \" + $('Classifier').item.json.level + \"\\nPrice: $\" + $('Classifier').item.json.price\n        : \"✅ Lesson logged\\nStudent: \" + $('Classifier').item.json.studentName + \"\\nNote: \" + $('Classifier').item.json.lessonNotes) }}",
+        "additionalFields": {}
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1408,
+        384
+      ],
+      "id": "aecd4ee2-893b-408e-a9f6-7804f5eb5fda",
+      "name": "Send a text message",
+      "webhookId": "YOUR_WEBHOOK_ID",
+      "credentials": {
+        "telegramApi": {
+          "id": "YOUR_ID",
+          "name": "PreplyCopilot"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "resource": "audio",
+        "modelId": {
+          "__rl": true,
+          "value": "models/gemini-2.5-flash",
+          "mode": "list",
+          "cachedResultName": "models/gemini-2.5-flash"
+        },
+        "inputType": "binary",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.googleGemini",
+      "typeVersion": 1.2,
+      "position": [
+        -624,
+        -128
+      ],
+      "id": "eef7f715-dddc-44a1-a6f8-f8d3e2d63ca0",
+      "name": "Transcribe a recording",
+      "credentials": {
+        "googlePalmApi": {
+          "id": "YOUR_ID",
+          "name": "Google Gemini(PaLM) Api account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 3
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.action }}",
+                    "rightValue": "add_student",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "id": "89e1cdbb-5378-477f-9921-ce73b0db0510"
+                  }
+                ],
+                "combinator": "and"
+              }
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 3
+                },
+                "conditions": [
+                  {
+                    "id": "dc33fffb-ba13-4f2e-a147-5c11af3c7aad",
+                    "leftValue": "={{ $json.action }}",
+                    "rightValue": "log_lesson",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals",
+                      "name": "filter.operator.equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              }
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.4,
+      "position": [
+        128,
+        80
+      ],
+      "id": "e58eb8a7-ecd8-4cb2-8a6e-c14ccfb6f15b",
+      "name": "Switch"
+    },
+    {
+      "parameters": {
+        "resource": "databasePage",
+        "operation": "getAll",
+        "dataSourceId": {
+          "__rl": true,
+          "value": "YOUR_CRM_DATA_SOURCE_ID",
+          "mode": "list",
+          "cachedResultName": "Preply - CRM",
+          "cachedResultUrl": "https://app.notion.com/p/YOUR_PAGE_ID"
+        },
+        "returnAll": true,
+        "options": {}
+      },
+      "type": "n8n-nodes-base.notion",
+      "typeVersion": 3,
+      "position": [
+        368,
+        96
+      ],
+      "id": "2b8bdaa9-eb35-4879-9d9f-cc21d0cb89b6",
+      "name": "Get many database pages",
+      "retryOnFail": true,
+      "credentials": {
+        "notionApi": {
+          "id": "YOUR_ID",
+          "name": "Notion MCP"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const ALLOWED_CHAT_IDS = [YOUR_CHAT_ID_1, YOUR_CHAT_ID_2]; // replace with your Telegram chat IDs\nconst chatId = $('Telegram Trigger').first().json.message.chat.id;\nconst authorized = ALLOWED_CHAT_IDS.includes(chatId);\n\nconst item = $input.first().json;\n\nconst raw =\n  item.content?.parts?.[0]?.text ??\n  item.message?.text ??\n  (typeof item.content === \"string\" ? item.content : null) ??\n  item.text ??\n  \"\";\n\nconst text = String(raw).replace(/\\s+/g, \" \").trim();\n\nconst CMD = /^(add|new\\s+student|student|log(?:\\s+lesson(?:\\s+for)?)?)\\b\\s*[:：,，\\-]?\\s*(.*)$/i;\nconst m = text.match(CMD);\n\nconst LEVEL_MAP = {\n  beginner: \"Beginner\",\n  intermediate: \"Intermediate\",\n  advanced: \"Advanced\",\n  \"intermediate-advanced\": \"Intermediate-Advanced\",\n  \"intermediate advanced\": \"Intermediate-Advanced\",\n  kid: \"Kid\",\n  a1: \"A1\", a2: \"A2\", b1: \"B1\", b2: \"B2\", c1: \"C1\", c2: \"C2\",\n};\n\nconst PLATFORM_MAP = {\n  \"direct/other\": \"Direct/Other\",\n  \"preply\": \"Preply\",\n  \"pei attention\": \"Pei Attention\",\n};\n\nconst splitParts = s => s.split(/[,，]/).map(p => p.trim()).filter(Boolean);\n\nlet action = \"unknown\";\nlet studentName = \"\";\nlet lessonNotes = \"General Lesson\";\nlet nextTopic = \"\";\nlet level = \"Beginner\";\nlet price = 10;\nlet monthlyClasses = 4;\nlet classLength = \"\";\nlet platform = \"\";\nlet numberSeen = false;\nlet reason = \"\";\n\nif (!authorized) {\n  reason = \"unauthorized\";\n} else if (!text) {\n  reason = \"empty\";\n} else if (!m) {\n  reason = \"no_command\";\n} else {\n  const keyword = m[1].toLowerCase();\n  const body = m[2].trim();\n\n  if (keyword.startsWith(\"log\")) {\n    action = \"log_lesson\";\n    const parts = splitParts(body);\n    studentName = parts[0] || \"\";\n    lessonNotes = parts[1] || \"General Lesson\";\n    nextTopic = parts[2] || \"\";\n  } else {\n    action = \"add_student\";\n    const parts = splitParts(body);\n    studentName = parts[0] || \"\";\n\n    for (const p of parts.slice(1)) {\n      const key = p.toLowerCase().replace(/\\s+/g, \" \");\n\n      if (LEVEL_MAP[key]) {\n        level = LEVEL_MAP[key];\n      } else if (/^\\d+\\s*mins?$/i.test(p)) {\n        classLength = p.replace(/\\s+/g, \"\").toLowerCase().replace(/min(s)?$/, \"mins\");\n      } else if (PLATFORM_MAP[key]) {\n        platform = PLATFORM_MAP[key];\n      } else if (/[$€]|usd|dollars?/i.test(p)) {\n        const n = parseFloat(p.replace(/[^0-9.]/g, \"\"));\n        if (!isNaN(n)) price = n;\n      } else if (/\\d/.test(p)) {\n        const n = parseInt(p.replace(/[^0-9]/g, \"\"), 10);\n        if (!isNaN(n)) {\n          // first plain number = monthly classes, second = price\n          if (!numberSeen) {\n            monthlyClasses = n;\n            numberSeen = true;\n          } else {\n            price = n;\n          }\n        }\n      }\n    }\n  }\n}\n\nstudentName = studentName.replace(/^[\\s:：,，\\-]+|[\\s:：,，\\-]+$/g, \"\").trim();\n\nconst valid =\n  authorized &&\n  action !== \"unknown\" &&\n  studentName.length > 0 &&\n  studentName.length <= 40 &&\n  (action !== \"log_lesson\" || lessonNotes.length > 0);\n\nif (!valid && !reason) {\n  reason = studentName ? \"name_too_long\" : \"no_name\";\n}\n\nreturn [{\n  json: {\n    valid,\n    reason,\n    action,\n    studentName,\n    level,\n    price,\n    monthlyClasses,\n    classLength,\n    platform,\n    lessonNotes,\n    nextTopic,\n    rawText: text,\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -352,
+        192
+      ],
+      "id": "6e323c21-9281-47c1-a57f-440728ca68f4",
+      "name": "Classifier"
+    },
+    {
+      "parameters": {
+        "jsCode": "const c = $('Classifier').first().json;\nconst norm = s => (s || \"\").toLowerCase().trim();\nconst target = norm(c.studentName);\n\nconst match = target\n  ? $input.all().find(p => norm(p.json.name) === target)\n  : null;\n\nreturn [{\n  json: {\n    studentPageId: match ? match.json.id : null,\n    studentName: c.studentName,\n    lessonNotes: c.lessonNotes || \"\"\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        528,
+        96
+      ],
+      "id": "bd22c301-bb31-48be-8300-2a3a2d5ffe9e",
+      "name": "DatabaseFilter"
+    },
+    {
+      "parameters": {
+        "resource": "databasePage",
+        "dataSourceId": {
+          "__rl": true,
+          "value": "YOUR_CRM_DATA_SOURCE_ID",
+          "mode": "list",
+          "cachedResultName": "Preply - CRM",
+          "cachedResultUrl": "https://app.notion.com/p/YOUR_PAGE_ID"
+        },
+        "title": "={{ $('Classifier').first().json.studentName }}",
+        "propertiesUi": {
+          "propertyValues": [
+            {
+              "key": "name|title",
+              "title": "={{ $json.studentName }}"
+            },
+            {
+              "key": "Level|select",
+              "selectValue": "={{ $json.level }}"
+            },
+            {
+              "key": "Price|number",
+              "numberValue": "={{ $json.price }}"
+            },
+            {
+              "key": "monthly classes|number",
+              "numberValue": "={{ $json.monthlyClasses }}"
+            },
+            {
+              "key": "Date|date",
+              "date": "={{ $now.toFormat('yyyy-MM-dd') }}"
+            },
+            {
+              "key": "Class Lenght|select",
+              "selectValue": "={{ $('Classifier').item.json.classLength }}"
+            },
+            {
+              "key": "Platform|select",
+              "selectValue": "={{ $('Classifier').item.json.platform }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.notion",
+      "typeVersion": 3,
+      "position": [
+        608,
+        -80
+      ],
+      "id": "5fe22327-8493-45a1-bf29-13030a7e59ae",
+      "name": "Create a database page.",
+      "retryOnFail": true,
+      "credentials": {
+        "notionApi": {
+          "id": "YOUR_ID",
+          "name": "Notion MCP"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "resource": "databasePage",
+        "dataSourceId": {
+          "__rl": true,
+          "value": "YOUR_LESSONLOGS_DATA_SOURCE_ID",
+          "mode": "list",
+          "cachedResultName": "Preply - LessonLogs",
+          "cachedResultUrl": "https://app.notion.com/p/YOUR_PAGE_ID"
+        },
+        "title": "={{ $json.lessonNotes }}",
+        "propertiesUi": {
+          "propertyValues": [
+            {
+              "key": "Preply - CRM (students)|relation",
+              "relationValue": [
+                "={{ $json.studentPageId }}"
+              ]
+            },
+            {
+              "key": "Date|date",
+              "date": "={{ $now.toFormat('yyyy-MM-dd') }}",
+              "timezone": "Asia/Taipei"
+            },
+            {
+              "key": "下次上課內容|rich_text",
+              "textContent": "={{ $('Classifier').first().json.nextTopic }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.notion",
+      "typeVersion": 3,
+      "position": [
+        896,
+        272
+      ],
+      "id": "0fb6fe38-69d5-471a-8f6f-ab193f94c200",
+      "name": "Create a database page",
+      "retryOnFail": true,
+      "credentials": {
+        "notionApi": {
+          "id": "7AxkMbS9FT2bX0bz",
+          "name": "Notion MCP"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "updates": [
+          "message"
+        ],
+        "additionalFields": {}
+      },
+      "type": "n8n-nodes-base.telegramTrigger",
+      "typeVersion": 1.5,
+      "position": [
+        -1184,
+        -32
+      ],
+      "id": "12436512-9c28-4aa0-9e54-8aeada692d86",
+      "name": "Telegram Trigger",
+      "webhookId": "YOUR_WEBHOOK_ID",
+      "credentials": {
+        "telegramApi": {
+          "id": "YOUR_ID",
+          "name": "PreplyCopilot"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "51e3fe15-988c-498f-bdb6-42b8a2e5292b",
+              "leftValue": "={{ $json.message.voice.file_id }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "exists",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        -944,
+        48
+      ],
+      "id": "3772e25e-e252-4498-823a-3f9806ca7968",
+      "name": "If-Audio/Text"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "a8d4cc3c-9b0e-4289-84c1-1207a6047016",
+              "leftValue": "={{ $json.studentPageId }}",
+              "rightValue": "={is empty}",
+              "operator": {
+                "type": "string",
+                "operation": "empty",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        688,
+        96
+      ],
+      "id": "098dc22c-9670-470f-bde0-59a8aedf48db",
+      "name": "If-NameMatches"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "d1c8a179-d729-4687-a25c-5c93e3368e4a",
+              "leftValue": "={{ $json.valid }}",
+              "rightValue": "true",
+              "operator": {
+                "type": "string",
+                "operation": "equals",
+                "name": "filter.operator.equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        -128,
+        288
+      ],
+      "id": "89b86125-90be-4d2f-9c4f-8e0733e354b6",
+      "name": "If-Valid"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Get a file": {
+      "main": [
+        [
+          {
+            "node": "Transcribe a recording",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Transcribe a recording": {
+      "main": [
+        [
+          {
+            "node": "Classifier",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Switch": {
+      "main": [
+        [
+          {
+            "node": "Create a database page.",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Get many database pages",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get many database pages": {
+      "main": [
+        [
+          {
+            "node": "DatabaseFilter",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Classifier": {
+      "main": [
+        [
+          {
+            "node": "If-Valid",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "DatabaseFilter": {
+      "main": [
+        [
+          {
+            "node": "If-NameMatches",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create a database page.": {
+      "main": [
+        [
+          {
+            "node": "Send a text message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create a database page": {
+      "main": [
+        [
+          {
+            "node": "Send a text message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Telegram Trigger": {
+      "main": [
+        [
+          {
+            "node": "If-Audio/Text",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If-Audio/Text": {
+      "main": [
+        [
+          {
+            "node": "Get a file",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Classifier",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If-NameMatches": {
+      "main": [
+        [
+          {
+            "node": "Send a text message",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Create a database page",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If-Valid": {
+      "main": [
+        [
+          {
+            "node": "Switch",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Send a text message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": false,
+    "timeSavedMode": "fixed",
+    "timezone": "Europe/Rome",
+    "callerPolicy": "workflowsFromSameOwner",
+    "timeSavedPerExecution": 3,
+    "errorWorkflow": "YOUR_ERROR_WORKFLOW_ID"
+  },
+  "versionId": "YOUR_VERSION_ID",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "YOUR_INSTANCE_ID"
+  },
+  "nodeGroups": [],
+  "id": "YOUR_WORKFLOW_ID",
+  "tags": []
+}
